@@ -2,4 +2,4 @@
 
 Prototype repo for equipment barcode scanner -> Google Sheets integration.
 
-This repository will contain a PWA prototype that scans barcodes, performs optional lookup, and appends rows to Google Sheets.
+This branch contains a PWA prototype that scans barcodes, lets you review the item, and appends a row to a Google Sheet using OAuth2.
