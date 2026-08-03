@@ -6,7 +6,8 @@
     "react": "18.2.0",
     "react-dom": "18.2.0",
     "react-scripts": "5.0.1",
-    "tesseract.js": "^4.0.2"
+    "tesseract.js": "^4.0.2",
+    "react-easy-crop": "^4.5.1"
   },
   "scripts": {
     "start": "react-scripts start",
