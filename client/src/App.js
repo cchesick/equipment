@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Scanner from './Scanner';
+import OCRUpload from './OCRUpload';
 
 function csvEscape(value) {
   if (value === null || value === undefined) return '';
@@ -11,6 +12,30 @@ function csvEscape(value) {
   return s;
 }
 
+function extractLikelyIdentifiers(text) {
+  if (!text) return {};
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  let serial = null;
+  let other = [];
+  const snRegex = /(?:S\/?N|SN|Serial(?:\s+No(?:\.|)|\s+Number)?|Serial#)[:\s-]*([A-Z0-9\-]{4,})/i;
+  for (const line of lines) {
+    const m = line.match(snRegex);
+    if (m && m[1]) { serial = m[1]; break; }
+  }
+  // fallback: any long alphanumeric token
+  if (!serial) {
+    for (const line of lines) {
+      const tok = line.replace(/[^A-Z0-9\-]/gi, ' ').split(/\s+/).find(t => t && t.length >= 6);
+      if (tok) { serial = tok; break; }
+    }
+  }
+  // collect remaining lines as other hints
+  for (const line of lines) {
+    if (!serial || !line.includes(serial)) other.push(line);
+  }
+  return { serial, text, hints: other };
+}
+
 export default function App() {
   const [barcode, setBarcode] = useState('');
   const [description, setDescription] = useState('');
@@ -18,15 +43,13 @@ export default function App() {
   const [items, setItems] = useState([]);
 
   useEffect(() => {
-    // load any previously saved items from localStorage so the list survives page reloads
     try {
       const raw = localStorage.getItem('equipment_items');
       if (raw) setItems(JSON.parse(raw));
-    } catch (e) { /* ignore */ }
+    } catch (e) { }
   }, []);
 
   useEffect(() => {
-    // persist to localStorage
     try { localStorage.setItem('equipment_items', JSON.stringify(items)); } catch (e) {}
   }, [items]);
 
@@ -83,14 +106,38 @@ export default function App() {
     setTimeout(()=>setStatus(''), 2500);
   }
 
+  async function handleOcrResult({ text, error }) {
+    if (error) {
+      setStatus('OCR error: ' + error);
+      return;
+    }
+    const parsed = extractLikelyIdentifiers(text);
+    let n = 0;
+    if (parsed.serial) { setBarcode(parsed.serial); n++; }
+    if (parsed.hints && parsed.hints.length) {
+      const extra = parsed.hints.join(' | ');
+      setDescription(prev => (prev ? prev + ' ' : '') + extra);
+      n++;
+    }
+    if (n === 0) {
+      setDescription(prev => (prev ? prev + ' ' : '') + text.slice(0,200));
+    }
+    setStatus('OCR complete — review extracted fields');
+    setTimeout(()=>setStatus(''), 3000);
+  }
+
   return (
     <div style={{ padding: 20, fontFamily: 'Arial, sans-serif' }}>
-      <h2>Equipment Scanner Prototype (CSV Export)</h2>
+      <h2>Equipment Scanner Prototype (CSV Export + OCR)</h2>
 
-      <p>Use your camera to scan a barcode. Add scanned items to a local list, then export as a comma-delimited CSV file.</p>
+      <p>Use your camera to scan a barcode or upload an asset-tag photo to extract text with OCR.</p>
 
       <div style={{ marginTop: 12 }}>
         <Scanner onDetected={code => { setBarcode(code); setDescription(''); setStatus(''); }} />
+      </div>
+
+      <div style={{ marginTop: 12 }}>
+        <OCRUpload onResult={handleOcrResult} />
       </div>
 
       <div style={{ marginTop: 12 }}>
@@ -135,8 +182,9 @@ export default function App() {
       <div style={{ marginTop: 24 }}>
         <h4>Notes</h4>
         <ul>
-          <li>The export file is a UTF-8 CSV. Open with Excel/Sheets or import as needed.</li>
-          <li>If you need to preserve formatting for very large exports, consider server-side exports in a future iteration.</li>
+          <li>The OCR runs in your browser using Tesseract.js (English model). Accuracy depends on photo quality.</li>
+          <li>You can edit extracted fields before adding to the list.</li>
+          <li>Tuning: for better results, take close, well-lit photos and rotate/crop to the tag region before upload.</li>
         </ul>
       </div>
     </div>
